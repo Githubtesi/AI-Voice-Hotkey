@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Voice Hotkey",
-  "version": "3.0.0",
+  "version": "3.1.1",
   "description": "ショートカットで、設定で選んだAI（ChatGPT・Claude・Gemini）の音声入力を開始/停止します。",
   "permissions": [
     "tabs",

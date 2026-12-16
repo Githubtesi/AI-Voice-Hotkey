@@ -128,9 +128,26 @@ async function runOnTab(tabId, site) {
   }
 }
 
+// 途中でタブが消えた場合は、記憶したタブIDを忘れて一度だけやり直す
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== "activate-voice") return;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await activateVoice();
+      return;
+    } catch (e) {
+      if (attempt === 1 && /No tab with id/i.test(e.message)) {
+        await chrome.storage.local.remove("tabId");
+        continue;
+      }
+      console.warn("[AI Voice] 音声入力を開始できません:", e.message);
+      await showProblem(`音声入力を開始できません（${e.message}）。もう一度キーを押してください。`);
+      return;
+    }
+  }
+});
 
+async function activateVoice() {
   const site = await getSite();
   if (!site) {
     await showProblem("使うAIが設定されていません。ChatGPT・Claude・Gemini から選んでください。");
@@ -172,7 +189,7 @@ chrome.commands.onCommand.addListener(async (command) => {
     );
     await showProblem(`${SITES[site].name} のマイクボタンが見つかりません。下の「前回の動作」を確認してください。`);
   }
-});
+}
 
 // 設定画面を開いて理由を表示し、アイコンに「!」を付ける
 async function showProblem(message) {

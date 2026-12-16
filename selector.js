@@ -71,3 +71,28 @@ chrome.tabs.onCreated.addListener(render);
 chrome.tabs.onRemoved.addListener(render);
 chrome.tabs.onUpdated.addListener(render);
 render();
+
+// 実際に割り当てられているショートカットを表示する
+const COMMANDS = {
+  "activate-voice": "音声入力の開始／停止",
+  "cycle-width-mode": "コードモードのオン／オフ",
+};
+
+async function renderCommands() {
+  const all = await chrome.commands.getAll();
+  document.getElementById("commands").replaceChildren(
+    ...all.filter((c) => COMMANDS[c.name]).flatMap((c) => {
+      const key = document.createElement("dt");
+      key.textContent = c.shortcut || "未設定（「キーを変更する」で設定してください）";
+      const text = document.createElement("dd");
+      text.textContent = COMMANDS[c.name];
+      return [key, text];
+    })
+  );
+}
+
+document.getElementById("edit-keys").addEventListener("click", () =>
+  chrome.tabs.create({ url: "chrome://extensions/shortcuts" })
+);
+window.addEventListener("focus", renderCommands); // キー変更後に戻ったら更新
+renderCommands();

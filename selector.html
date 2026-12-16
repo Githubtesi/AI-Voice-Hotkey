@@ -12,6 +12,8 @@
   label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid #8886; border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
   label:has(:checked) { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb; }
   label.tab { margin-left: 28px; overflow-wrap: anywhere; }
+  dt { font-weight: 600; }
+  dd { margin: 0 0 10px; }
   #status { min-height: 1.7em; }
 </style>
 </head>
@@ -24,6 +26,9 @@
   </fieldset>
   <label><input type="checkbox" id="code">コードモード（部品コード用に半角の英数字・ハイフンへ変換）</label>
   <p id="status" role="status"></p>
+  <h2 style="font-size:16px">ショートカット</h2>
+  <dl id="commands"></dl>
+  <button type="button" id="edit-keys">キーを変更する</button>
   <h2 style="font-size:16px">前回の動作</h2>
   <p id="last" style="overflow-wrap:anywhere"></p>
   <p id="version"></p>
