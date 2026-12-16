@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>AI Voice Hotkey の設定</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.7 system-ui, sans-serif; max-width: 30em; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 20px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 28px; }
+  legend { font-weight: 600; margin-bottom: 8px; }
+  label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid #8886; border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+  label:has(:checked) { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb; }
+  #status { min-height: 1.7em; }
+</style>
+</head>
+<body>
+  <h1>AI Voice Hotkey の設定</h1>
+  <fieldset>
+    <legend>ショートカットで使うAI</legend>
+    <label><input type="radio" name="site" value="chatgpt">ChatGPT</label>
+    <label><input type="radio" name="site" value="claude">Claude</label>
+    <label><input type="radio" name="site" value="gemini">Gemini</label>
+  </fieldset>
+  <label><input type="checkbox" id="code">コードモード（部品コード用に半角の英数字・ハイフンへ変換）</label>
+  <p id="status" role="status"></p>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,15 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "Claude Voice Hotkey",
-  "version": "1.2.0",
-  "description": "ショートカットで Claude Code のタブのマイク入力を開始します。コードモードでは、音声入力の結果を半角の英数字・ハイフンに変換します。",
+  "name": "AI Voice Hotkey",
+  "version": "2.0.0",
+  "description": "ショートカットで、設定で選んだAI（ChatGPT・Claude・Gemini）の音声入力を開始/停止します。",
   "permissions": [
     "tabs",
     "scripting",
     "storage"
   ],
   "host_permissions": [
-    "https://claude.ai/*"
+    "https://claude.ai/*",
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -20,7 +22,7 @@
         "default": "Ctrl+Shift+Space",
         "mac": "Command+Shift+Space"
       },
-      "description": "Claude Code のタブへ移動してマイク入力を開始/停止"
+      "description": "選んだAIの音声入力を開始/停止"
     },
     "cycle-width-mode": {
       "suggested_key": {
@@ -30,17 +32,23 @@
     }
   },
   "action": {
-    "default_title": "Claude Voice Hotkey"
+    "default_title": "AI Voice Hotkey（クリックで設定）"
   },
   "content_scripts": [
     {
       "matches": [
-        "https://claude.ai/*"
+        "https://claude.ai/*",
+        "https://chatgpt.com/*",
+        "https://gemini.google.com/*"
       ],
       "js": [
         "content.js"
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
 }
