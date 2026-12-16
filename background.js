@@ -120,8 +120,14 @@ chrome.commands.onCommand.addListener(async (command) => {
 
   const site = await getSite();
   const tab = await findTarget(site);
+  // 設定画面に表示する「前回の動作」
+  const report = (outcome) =>
+    chrome.storage.local.set({
+      last: `${new Date().toLocaleTimeString("ja-JP")}　選択: ${SITES[site].name}　結果: ${outcome}`,
+    });
   if (!tab) {
     console.warn(`[AI Voice] ${SITES[site].name} のタブが見つかりません。先に開いてください。`);
+    await report("タブが見つかりません");
     return;
   }
 
@@ -129,7 +135,18 @@ chrome.commands.onCommand.addListener(async (command) => {
   await chrome.tabs.update(tab.id, { active: true });
   await new Promise((r) => setTimeout(r, 150)); // タブ切替の描画待ち
 
-  const result = await runOnTab(tab.id, site);
+  let result;
+  try {
+    result = await runOnTab(tab.id, site);
+  } catch (e) {
+    await report(`ページを操作できません（${e.message}）`);
+    return;
+  }
+  await report(
+    result?.ok
+      ? `ボタン「${result.label}」を押しました`
+      : `マイクボタンが見つかりません。ボタン一覧: ${(result?.labels || []).join(" / ") || "なし"}`
+  );
   if (result?.ok) {
     console.log("[AI Voice] クリックしました:", result.label);
   } else {
