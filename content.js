@@ -3,17 +3,16 @@
 (() => {
   let mode = "off";
   let composing = false;
-  const LABELS = { code: "コードモード: オン（英数字・ハイフンに変換）", off: "通常の音声入力（変換なし）" };
+  const LABELS = { code: "コードモード: オン（半角英数字に変換・ハイフンなし）", off: "通常の音声入力（変換なし）" };
 
   // 対象は 数字・アルファベット・ハイフン のみ。他の全角記号や日本語には触らない。
   const AN = "A-Za-z0-9\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A";
   const FW_ALNUM = /[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g;
   const HYPHEN = /[\uFF0D\u2010\u2011\u2212]/g; // －‐‑− は常にハイフン
-  // 長音「ー」やダッシュは、英数字にはさまれている時だけハイフン扱い（日本語の文章を壊さない）
-  const DASH_BETWEEN = new RegExp("(?<=[" + AN + "])[\\u2012-\\u2015\\u30FC\\uFF70](?=[" + AN + "])", "g");
+  // 無言や言いよどみで入る長音・ダッシュ類は、ハイフンにせず削除する
+  const NOISE = /[\u2012-\u2015\u30FC\uFF70\u301C\uFF5E\u2026]/g;
   const toHalf = (s) =>
-    s.replace(DASH_BETWEEN, "-")
-      .replace(HYPHEN, "-")
+    s.replace(HYPHEN, "-")
       .replace(FW_ALNUM, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 
   const RULES = [
@@ -22,24 +21,23 @@
     [/エー/g, "A"], [/ビー/g, "B"], [/シー/g, "C"], [/イー/g, "E"], [/エフ/g, "F"], [/ジー/g, "G"],
     [/アイ/g, "I"], [/ケー/g, "K"], [/エル/g, "L"], [/エム/g, "M"], [/エヌ/g, "N"], [/オー/g, "O"],
     [/ピー/g, "P"], [/エス/g, "S"], [/ユー/g, "U"], [/ブイ/g, "V"], [/ワイ/g, "Y"],
-    [/ハイフン|ダッシュ|マイナス/g, "-"],
+    [/ハイフン/g, ""],
     [/ゼロ|零|〇/g, "0"],
     [/一/g, "1"], [/二/g, "2"], [/三/g, "3"], [/四/g, "4"], [/五/g, "5"],
     [/六/g, "6"], [/七/g, "7"], [/八/g, "8"], [/九/g, "9"],
-    [/\b(?:dash|hyphen|minus)\b/gi, "-"], [/\bzero\b/gi, "0"], [/\bone\b/gi, "1"], [/\btwo\b/gi, "2"], [/\bthree\b/gi, "3"],
+    [/\bhyphen\b/gi, ""], [/\bzero\b/gi, "0"], [/\bone\b/gi, "1"], [/\btwo\b/gi, "2"], [/\bthree\b/gi, "3"],
     [/\bfour\b/gi, "4"], [/\bfive\b/gi, "5"], [/\bsix\b/gi, "6"], [/\bseven\b/gi, "7"],
     [/\beight\b/gi, "8"], [/\bnine\b/gi, "9"],
   ];
 
   function convert(s) {
     if (mode !== "code") return s;
-    let t = toHalf(s);
-    {
-      for (const [re, to] of RULES) t = t.replace(re, to);
-      // コードの文字どうしの間の空白を詰める（例: "A B 1 2" → "AB12"）
-      t = t.replace(/(?<=[A-Za-z0-9-])[ \u3000]+(?=[A-Za-z0-9-])/g, "");
-    }
-    return t;
+    let t = s
+      .replace(/\s+/g, "") // スペース（全角・改行しない空白を含む）はすべて削除
+      .replace(/[、。]/g, ""); // 音声入力で付く句読点も削除
+    t = toHalf(t).replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)); // 残りの全角記号も半角へ
+    for (const [re, to] of RULES) t = t.replace(re, to);
+    return t.replace(NOISE, "").replace(/-/g, ""); // ハイフンは一切入れない
   }
 
   // 入力欄（サイドバー外で表示中の contenteditable / textarea）
@@ -102,7 +100,7 @@
       const sel = getSelection();
       sel.removeAllRanges();
       sel.addRange(r);
-      document.execCommand("insertText", false, t); // エディタの履歴・内部状態を壊さない
+      document.execCommand(t ? "insertText" : "delete", false, t); // エディタの履歴・内部状態を壊さない
     }
     setCaret(root, caret);
   }
