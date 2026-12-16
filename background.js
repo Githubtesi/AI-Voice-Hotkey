@@ -1,24 +1,37 @@
 // 対象サイト（urls は上から順に優先）
 const SITES = {
-  chatgpt: { name: "ChatGPT", urls: ["https://chatgpt.com/*"] },
-  claude: { name: "Claude", urls: ["https://claude.ai/code*", "https://claude.ai/*"] },
-  gemini: { name: "Gemini", urls: ["https://gemini.google.com/*"] },
+  chatgpt: { name: "ChatGPT", home: "https://chatgpt.com/", urls: ["https://chatgpt.com/*"] },
+  claude: { name: "Claude", home: "https://claude.ai/code", urls: ["https://claude.ai/code*", "https://claude.ai/*"] },
+  gemini: { name: "Gemini", home: "https://gemini.google.com/app", urls: ["https://gemini.google.com/*"] },
 };
 
 async function getSite() {
   const { site } = await chrome.storage.local.get("site");
-  return SITES[site] ? site : "claude";
+  return SITES[site] ? site : null; // 未設定なら勝手にClaudeにしない
 }
 
+// 選んだタブ → 同じURLのタブ → 同じAIの最近使ったタブ の順に探す
 async function findTarget(site) {
+  const { tabId, tabUrl } = await chrome.storage.local.get(["tabId", "tabUrl"]);
+  const all = [];
   for (const pattern of SITES[site].urls) {
     const tabs = await chrome.tabs.query({ url: pattern });
-    if (tabs.length === 0) continue;
-    // 最近使ったものを優先
     tabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
-    return tabs[0];
+    all.push(...tabs.filter((t) => !all.some((x) => x.id === t.id)));
   }
-  return null;
+  return all.find((t) => t.id === tabId) || all.find((t) => t.url === tabUrl) || all[0] || null;
+}
+
+// タブがないときは開いて、読み込み完了を待つ（最大15秒）
+async function openSite(site) {
+  const { tabUrl } = await chrome.storage.local.get("tabUrl");
+  let tab = await chrome.tabs.create({ url: tabUrl || SITES[site].home });
+  for (let i = 0; i < 50 && tab.status !== "complete"; i++) {
+    await new Promise((r) => setTimeout(r, 300));
+    tab = await chrome.tabs.get(tab.id);
+  }
+  await new Promise((r) => setTimeout(r, 1500)); // 画面の描画待ち
+  return tab;
 }
 
 // ページ内で実行される関数（シリアライズされるので外部変数は使えない）
@@ -119,18 +132,18 @@ chrome.commands.onCommand.addListener(async (command) => {
   if (command !== "activate-voice") return;
 
   const site = await getSite();
-  const tab = await findTarget(site);
+  if (!site) {
+    await showProblem("使うAIが設定されていません。ChatGPT・Claude・Gemini から選んでください。");
+    return;
+  }
+  const tab = (await findTarget(site)) || (await openSite(site));
+  // 次回も同じタブを使う（会話が進んでURLが変わっても追いかける）
+  await chrome.storage.local.set({ tabId: tab.id, ...(tab.url ? { tabUrl: tab.url } : {}) });
   // 設定画面に表示する「前回の動作」
   const report = (outcome) =>
     chrome.storage.local.set({
       last: `${new Date().toLocaleTimeString("ja-JP")}　選択: ${SITES[site].name}　結果: ${outcome}`,
     });
-  if (!tab) {
-    console.warn(`[AI Voice] ${SITES[site].name} のタブが見つかりません。先に開いてください。`);
-    await report("タブが見つかりません");
-    return;
-  }
-
   await chrome.windows.update(tab.windowId, { focused: true });
   await chrome.tabs.update(tab.id, { active: true });
   await new Promise((r) => setTimeout(r, 150)); // タブ切替の描画待ち
@@ -140,6 +153,7 @@ chrome.commands.onCommand.addListener(async (command) => {
     result = await runOnTab(tab.id, site);
   } catch (e) {
     await report(`ページを操作できません（${e.message}）`);
+    await showProblem("ページを操作できません。タブを再読み込みしてください。");
     return;
   }
   await report(
@@ -148,14 +162,25 @@ chrome.commands.onCommand.addListener(async (command) => {
       : `マイクボタンが見つかりません。ボタン一覧: ${(result?.labels || []).join(" / ") || "なし"}`
   );
   if (result?.ok) {
+    await chrome.storage.local.remove("problem");
+    await showBadge(await getMode()); // 「!」を消す
     console.log("[AI Voice] クリックしました:", result.label);
   } else {
     console.warn(
       "[AI Voice] マイクボタンが見つかりません。clickMic の RULES を調整してください。ページ上のラベル一覧:",
       result?.labels
     );
+    await showProblem(`${SITES[site].name} のマイクボタンが見つかりません。下の「前回の動作」を確認してください。`);
   }
 });
+
+// 設定画面を開いて理由を表示し、アイコンに「!」を付ける
+async function showProblem(message) {
+  await chrome.storage.local.set({ problem: message });
+  await chrome.action.setBadgeText({ text: "!" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#dc2626" });
+  await ensureSelector(true);
+}
 
 // ---- コードモード（code / off）----
 const MODES = ["code", "off"];
@@ -184,5 +209,28 @@ chrome.storage.onChanged.addListener((ch) => {
 chrome.runtime.onInstalled.addListener(async () => showBadge(await getMode()));
 chrome.runtime.onStartup.addListener(async () => showBadge(await getMode()));
 
-// ツールバーのアイコンをクリックすると設定画面を開く
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+// ---- 選択タブ（常に固定表示し、閉じられたら開き直す）----
+const SELECTOR = chrome.runtime.getURL("selector.html");
+let queue = Promise.resolve(); // 同時に呼ばれても2枚開かないように順番に処理する
+
+function ensureSelector(focus = false) {
+  queue = queue
+    .then(async () => {
+      let [tab] = await chrome.tabs.query({ url: SELECTOR });
+      if (!tab) tab = await chrome.tabs.create({ url: SELECTOR, pinned: true, active: false });
+      if (focus) {
+        await chrome.tabs.update(tab.id, { active: true });
+        await chrome.windows.update(tab.windowId, { focused: true });
+      }
+    })
+    .catch((e) => console.warn("[AI Voice] 選択タブを表示できません:", e.message));
+  return queue;
+}
+
+chrome.tabs.onRemoved.addListener((_id, info) => {
+  if (!info.isWindowClosing) ensureSelector(); // ウィンドウを閉じる操作は妨げない
+});
+chrome.windows.onCreated.addListener(() => ensureSelector());
+chrome.runtime.onInstalled.addListener(() => ensureSelector(true));
+chrome.runtime.onStartup.addListener(() => setTimeout(ensureSelector, 1000)); // タブの復元を待つ
+chrome.action.onClicked.addListener(() => ensureSelector(true));
